@@ -1,0 +1,11 @@
+# Build outputs
+build/
+*.hex
+*.elf
+*.bin
+
+# IDE & OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
