@@ -1,3 +1,11 @@
+<p align="center">
+  <picture>
+    <source media="(max-width: 600px)" srcset="assets/readme/hero-phone.webp">
+    <source media="(prefers-color-scheme: dark)" srcset="assets/readme/hero-dark.webp">
+    <img src="assets/readme/hero-light.webp" width="100%" alt="一块蓝色的 16×2 LCD 屏幕，显示点阵字 DINO LCD RUNNER、恐龙、仙人掌、火圈和流星。两行屏幕，跑一只恐龙。">
+  </picture>
+</p>
+
 # Dino LCD Runner
 
 ## 项目简介

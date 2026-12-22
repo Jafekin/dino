@@ -1,0 +1,219 @@
+<!doctype html>
+<!-- Jafekin/dino 的 README 首图。图形：它跑在一块 16×2 的 LCD 上，整张图就是那块屏幕。
+     第二行的恐龙、仙人掌、火圈、流星，点阵直接取自 dino.2.ino 里的 Dinosaur、Cactus、Door、Meteor。
+     改完在仓库根目录重新导出：
+       python3 <readme-bones>/scripts/render.py html assets/readme/src/hero.html assets/readme/hero.webp \
+         --size 1200x480 --themes light,dark --phone 720x640 -->
+<html lang="zh-CN">
+<meta charset="utf-8"><title>Dino LCD Runner</title>
+<style>
+  @import url("https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@900&family=Barlow+Condensed:wght@600&display=swap");
+  :root {
+    --pcb: #0A3A75;
+    --pcb-edge: transparent;
+    --bezel: #0B0E14;
+    --lcd-bg: #1F55F0;
+    --lcd-off: #1C4DDC;
+    --lcd-on: #F4F8FF;
+    --fg: #DCE9FF;
+    --btn: #C9CED6;
+    --cap: #14171D;
+  }
+  :root[data-theme=dark] {
+    --pcb: #082B59;
+    --pcb-edge: #1E5397;
+    --bezel: #06080D;
+    --lcd-bg: #194CE0;
+    --lcd-off: #1542C4;
+    --lcd-on: #F5FAFF;
+    --fg: #E4EEFF;
+    --btn: #B8C0CC;
+    --cap: #14171D;
+  }
+  * { box-sizing: border-box; margin: 0; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: transparent; }
+  .pcb {
+    position: relative;
+    width: 100vw;
+    height: 100vh;
+    background: var(--pcb);
+    border-radius: 18px;
+    box-shadow: inset 0 0 0 2px var(--pcb-edge);
+    overflow: hidden;
+    color: var(--fg);
+    font-family: "Barlow Condensed", "Noto Sans SC", sans-serif;
+  }
+  .bezel {
+    position: absolute;
+    left: 34px;
+    right: 34px;
+    top: 34px;
+    height: 296px;
+    background: var(--bezel);
+    border-radius: 10px;
+  }
+  canvas {
+    position: absolute;
+    left: 28px;
+    top: 28px;
+    border-radius: 4px;
+    display: block;
+  }
+  .line {
+    position: absolute;
+    left: 44px;
+    bottom: 40px;
+    font: 900 45px/1 "Noto Sans SC", sans-serif;
+  }
+  .keys {
+    position: absolute;
+    right: 44px;
+    bottom: 28px;
+    display: flex;
+    gap: 20px;
+  }
+  .keys div {
+    text-align: center;
+    font-size: 22px;
+    line-height: 1.1;
+    letter-spacing: .04em;
+    font-weight: 600;
+  }
+  .keys i {
+    display: block;
+    width: 56px;
+    height: 56px;
+    margin: 0 auto 6px;
+    background: var(--btn);
+    border-radius: 6px;
+    position: relative;
+  }
+  .keys i::after {
+    content: "";
+    position: absolute;
+    inset: 11px;
+    border-radius: 50%;
+    background: var(--cap);
+  }
+
+  @media (max-width: 800px) {
+    .bezel {
+      left: 28px;
+      right: 28px;
+      top: 28px;
+      height: 292px;
+    }
+    canvas {
+      left: 20px;
+      top: 20px;
+    }
+    .line {
+      left: 34px;
+      top: 364px;
+      bottom: auto;
+      font-size: 46px;
+    }
+    .keys {
+      left: 34px;
+      right: 34px;
+      bottom: 34px;
+      justify-content: space-between;
+      gap: 0;
+    }
+    .keys div {
+      font-size: 24px;
+      min-width: 78px;
+    }
+    .keys i {
+      width: 66px;
+      height: 66px;
+      margin-bottom: 10px;
+    }
+    .keys i::after {
+      inset: 13px;
+    }
+  }
+</style>
+<body>
+  <div class="pcb">
+    <div class="bezel" id="bezel"><canvas id="c"></canvas></div>
+    <div class="line">两行屏幕，跑一只恐龙。</div>
+    <div class="keys">
+      <div><i></i>SELECT</div>
+      <div><i></i>LEFT</div>
+      <div><i></i>UP</div>
+      <div><i></i>DOWN</div>
+      <div><i></i>RIGHT</div>
+    </div>
+  </div>
+  <script>
+    const GLYPHS = {
+      D: [28,18,17,17,17,18,28,0],
+      I: [14,4,4,4,4,4,14,0],
+      N: [17,17,25,21,19,17,17,0],
+      O: [14,17,17,17,17,17,14,0],
+      L: [16,16,16,16,16,16,31,0],
+      C: [14,17,16,16,16,17,14,0],
+      R: [30,17,17,30,20,18,17,0],
+      U: [17,17,17,17,17,17,14,0],
+      E: [31,16,16,30,16,16,31,0],
+      d: [7,7,6,23,22,22,30,10],
+      c: [20,21,29,5,7,20,28,4],
+      o: [3,5,9,17,17,17,17,17],
+      m: [4,14,31,31,14,14,4,4]
+    };
+    const ROWS = ['DINO LCD RUNNER ', ' d   c  o c  m  '];
+    const bezel = document.getElementById('bezel');
+    const canvas = document.getElementById('c');
+
+    function draw() {
+      const css = getComputedStyle(document.documentElement);
+      const lcdBg = css.getPropertyValue('--lcd-bg').trim() || '#1F55F0';
+      const lcdOff = css.getPropertyValue('--lcd-off').trim() || '#1C4DDC';
+      const lcdOn = css.getPropertyValue('--lcd-on').trim() || '#F4F8FF';
+      const pad = window.innerWidth <= 800 ? 20 : 28;
+      const w = Math.max(100, bezel.clientWidth - pad * 2);
+      const h = Math.max(60, bezel.clientHeight - pad * 2);
+      const dpr = window.devicePixelRatio || 1;
+
+      canvas.width = Math.round(w * dpr);
+      canvas.height = Math.round(h * dpr);
+      canvas.style.width = w + 'px';
+      canvas.style.height = h + 'px';
+
+      const ctx = canvas.getContext('2d');
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.fillStyle = lcdBg;
+      ctx.fillRect(0, 0, w, h);
+
+      const dot = w / 97;
+      const gap = Math.max(0.8, dot * 0.13);
+      const head = (h - dot * 17) / 2;
+      ROWS.forEach((row, ry) => {
+        [...row].forEach((ch, cx) => {
+          const bits = GLYPHS[ch];
+          for (let j = 0; j < 8; j++) {
+            for (let i = 0; i < 5; i++) {
+              const on = bits && ((bits[j] >> (4 - i)) & 1);
+              ctx.fillStyle = on ? lcdOn : lcdOff;
+              ctx.fillRect(
+                (cx * 6 + i + 1) * dot + gap / 2,
+                head + (ry * 9 + j) * dot + gap / 2,
+                dot - gap,
+                dot - gap
+              );
+            }
+          }
+        });
+      });
+    }
+
+    draw();
+    new MutationObserver(draw).observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ['data-theme']
+    });
+    window.addEventListener('resize', draw);
+  </script>
+</body>
+</html>
